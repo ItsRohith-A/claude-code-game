@@ -34,9 +34,23 @@ export interface Profile {
   daily: Record<string, number>;
   skin: string;
   difficulty: DifficultyId;
+  /** Top-ten boards for the other arcade games, by game id. Added in 0.4. */
+  arcade: Record<string, ArcadeRecord[]>;
+  /** The game the picker last started, so it opens on that one. */
+  lastGame: string;
+}
+
+/** One finished run of an arcade game other than TOOLSTORM. */
+export interface ArcadeRecord {
+  score: number;
+  /** The stage reached. */
+  stage: number;
+  at: number;
 }
 
 export const BOARD_SIZE = 10;
+/** Game ids are short lowercase words; anything else in the file is ignored. */
+const GAME_ID = /^[a-z]{1,20}$/;
 const DAILY_DAYS_KEPT = 30;
 
 export function emptyProfile(): Profile {
@@ -49,6 +63,8 @@ export function emptyProfile(): Profile {
     daily: {},
     skin: "pioneer",
     difficulty: "medium",
+    arcade: {},
+    lastGame: "toolstorm",
   };
 }
 
@@ -95,6 +111,17 @@ export function normalizeProfile(raw: unknown): Profile {
   }
   if (typeof p.skin === "string") out.skin = p.skin;
   if (isDifficultyId(p.difficulty)) out.difficulty = p.difficulty;
+  if (p.arcade && typeof p.arcade === "object") {
+    for (const [game, list] of Object.entries(p.arcade as Record<string, unknown>)) {
+      if (!GAME_ID.test(game) || !Array.isArray(list)) continue;
+      out.arcade[game] = list
+        .filter((r): r is Record<string, unknown> => !!r && typeof r === "object" && typeof r.score === "number")
+        .map((r) => ({ score: num(r.score), stage: num(r.stage), at: num(r.at) }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, BOARD_SIZE);
+    }
+  }
+  if (typeof p.lastGame === "string" && GAME_ID.test(p.lastGame)) out.lastGame = p.lastGame;
   return out;
 }
 
@@ -198,6 +225,50 @@ export function applyRun(profile: Profile, run: FinishedRun, earned: string[], n
 export function bestScore(profile: Profile, mode?: ModeId): number {
   const modes = mode ? [mode] : MODES.map((m) => m.id);
   return Math.max(0, ...modes.map((m) => profile.boards[m][0]?.score ?? 0));
+}
+
+/** What an arcade game reports when one of its runs ends. */
+export interface ArcadeRun {
+  game: string;
+  score: number;
+  stage: number;
+  /** Seconds played. */
+  elapsed: number;
+  /** Claude tool calls that reached the game during the run. */
+  toolEvents: number;
+}
+
+/** XP an arcade run earns: the same rate per point as TOOLSTORM, plus stages. */
+export function xpForArcadeRun(run: ArcadeRun): number {
+  return Math.floor(run.score / 25) + Math.max(0, run.stage - 1) * 20;
+}
+
+/**
+ * Fold a finished run of one of the other arcade games into the profile. It
+ * shares the level and the lifetime run count with TOOLSTORM; its score goes on
+ * the game's own board.
+ */
+export function applyArcadeRun(profile: Profile, run: ArcadeRun, now = Date.now()): RunOutcome {
+  const next = normalizeProfile(JSON.parse(JSON.stringify(profile)));
+  const levelBefore = levelFor(next.xp).level;
+  next.totals.runs += 1;
+  next.totals.playSeconds += run.elapsed;
+  next.totals.toolEvents += run.toolEvents;
+  const xpGained = xpForArcadeRun(run);
+  next.xp += xpGained;
+  let rank = 0;
+  if (run.score > 0 && GAME_ID.test(run.game)) {
+    const record: ArcadeRecord = { score: run.score, stage: run.stage, at: now };
+    const board = [...(next.arcade[run.game] ?? []), record].sort((a, b) => b.score - a.score).slice(0, BOARD_SIZE);
+    next.arcade[run.game] = board;
+    rank = board.indexOf(record) + 1;
+  }
+  return { profile: next, xpGained, levelBefore, levelAfter: levelFor(next.xp).level, rank, newDailyBest: false };
+}
+
+/** The best score on an arcade game's board. */
+export function arcadeBest(profile: Profile, game: string): number {
+  return profile.arcade[game]?.[0]?.score ?? 0;
 }
 
 /** Where profiles are kept. Swapped for an in-memory one in tests. */

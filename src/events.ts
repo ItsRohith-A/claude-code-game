@@ -61,6 +61,10 @@ export interface GameState {
   boss?: string;
   difficulty?: string;
   maxLives?: number;
+  /** Added in 0.4: the arcade game on screen, e.g. "SNAKE". Absent means TOOLSTORM. */
+  game?: string;
+  /** What `wave` counts in that game, e.g. "stage". Absent means "wave". */
+  waveLabel?: string;
 }
 
 export const MAX_LIVES = 3;

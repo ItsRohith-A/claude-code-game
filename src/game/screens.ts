@@ -40,6 +40,8 @@ export interface MenuView {
   daily: MutatorSpec;
   dailyBest: number;
   notice: string;
+  /** Inside the arcade the last row reads ARCADE and goes back to the picker. */
+  inArcade?: boolean;
 }
 
 /** The terminal row (0-based) of the first ship in the hangar. */
@@ -136,7 +138,7 @@ function itemBlurb(item: TitleItem, view: MenuView): string {
     case "scores":
       return `best ${bestScore(p)}`;
     case "quit":
-      return "back to work";
+      return view.inArcade ? "back to the game picker" : "back to work";
     default:
       return MODES.find((m) => m.id === item)?.blurb ?? "";
   }
@@ -158,7 +160,8 @@ function drawTitle(grid: Grid, view: MenuView): void {
       putText(grid, left + 25, y, clip(itemBlurb(item, view), blockWidth - 25), selected ? "white" : "dim");
       return;
     }
-    putText(grid, left + 2, y, item.toUpperCase(), selected ? "yellow" : i < 4 ? "white" : "cyan");
+    const label = item === "quit" && view.inArcade ? "ARCADE" : item.toUpperCase();
+    putText(grid, left + 2, y, label, selected ? "yellow" : i < 4 ? "white" : "cyan");
     putText(grid, left + 12, y, clip(itemBlurb(item, view), blockWidth - 12), selected ? "white" : "dim");
   });
 
@@ -177,8 +180,8 @@ function drawTitle(grid: Grid, view: MenuView): void {
     grid,
     view,
     view.mouse
-      ? "↑/↓ or mouse choose   ←/→ difficulty   ENTER/SPACE/click select   Q quit"
-      : "↑/↓ choose   ←/→ difficulty   ENTER/SPACE select   Q quit",
+      ? `↑/↓ or mouse choose   ←/→ difficulty   ENTER/SPACE/click select   ${view.inArcade ? "M games   " : ""}Q quit`
+      : `↑/↓ choose   ←/→ difficulty   ENTER/SPACE select   ${view.inArcade ? "M games   " : ""}Q quit`,
   );
 }
 

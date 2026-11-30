@@ -6,7 +6,8 @@
 import { EventTail, publishState, readCurrentSessionId, writeHighScore } from "../bus";
 import { eventLogPath, ensureDirs } from "../paths";
 import { fileProfileStore } from "../profile";
-import { App } from "./app";
+import { Arcade } from "../arcade/arcade";
+import { isGameId } from "../arcade/registry";
 import { isDifficultyId, isModeId, type DifficultyId, type ModeId } from "./content";
 import { pickFieldSize } from "./render";
 import { MOUSE_OFF, startInput } from "./input";
@@ -23,6 +24,7 @@ interface Args {
   bell: boolean;
   mode: ModeId | undefined;
   difficulty: DifficultyId | undefined;
+  game: string | undefined;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -32,6 +34,7 @@ function parseArgs(argv: string[]): Args {
   let bell = process.env.CLAUDE_ARCADE_BELL === "1";
   let mode: ModeId | undefined;
   let difficulty: DifficultyId | undefined;
+  let game: string | undefined;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--session" || arg === "-s") {
@@ -40,6 +43,10 @@ function parseArgs(argv: string[]): Args {
     } else if (arg === "--mode") {
       const value = argv[i + 1];
       if (isModeId(value)) mode = value;
+      i += 1;
+    } else if (arg === "--game") {
+      const value = argv[i + 1];
+      if (isGameId(value)) game = value;
       i += 1;
     } else if (arg === "--difficulty") {
       const value = argv[i + 1];
@@ -55,7 +62,7 @@ function parseArgs(argv: string[]): Args {
   }
   if (!sessionId) sessionId = process.env.CLAUDE_ARCADE_SESSION ?? null;
   if (!sessionId) sessionId = readCurrentSessionId();
-  return { sessionId, ascii, mouse, bell, mode, difficulty };
+  return { sessionId, ascii, mouse, bell, mode, difficulty, game };
 }
 
 const ENTER_SCREEN = "\x1b[?1049h\x1b[?25l";
@@ -74,11 +81,12 @@ function main(): void {
   let columns = process.stdout.columns ?? 100;
   let rows = process.stdout.rows ?? 30;
   const size = pickFieldSize(columns, rows);
-  const app = new App({
+  const app = new Arcade({
     width: size.width,
     height: size.height,
     attached,
     store: fileProfileStore(),
+    startGame: args.game,
     startMode: args.mode,
     difficulty: args.difficulty,
   });
@@ -101,10 +109,11 @@ function main(): void {
     running = false;
     if (timer) clearInterval(timer);
     input.stop();
-    const score = app.engine?.score ?? 0;
+    const score = app.score();
+    const wasToolstorm = app.screen === "toolstorm";
     app.finishRun();
     // The pre-0.3 single best score, kept for anything still reading it.
-    writeHighScore(score);
+    if (wasToolstorm) writeHighScore(score);
     publishState({ ...app.snapshot(sessionId, process.pid), status: "detached" });
     process.stdout.write(LEAVE_SCREEN);
     process.stdout.write(score > 0 ? `TOOLSTORM - final score ${score}\n` : "TOOLSTORM - see you next time\n");

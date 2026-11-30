@@ -42,6 +42,9 @@ exports.xpForRun = xpForRun;
 exports.totalsWith = totalsWith;
 exports.applyRun = applyRun;
 exports.bestScore = bestScore;
+exports.xpForArcadeRun = xpForArcadeRun;
+exports.applyArcadeRun = applyArcadeRun;
+exports.arcadeBest = arcadeBest;
 exports.fileProfileStore = fileProfileStore;
 exports.memoryProfileStore = memoryProfileStore;
 /**
@@ -57,6 +60,8 @@ const paths_1 = require("./paths");
 const achievements_1 = require("./game/achievements");
 const content_1 = require("./game/content");
 exports.BOARD_SIZE = 10;
+/** Game ids are short lowercase words; anything else in the file is ignored. */
+const GAME_ID = /^[a-z]{1,20}$/;
 const DAILY_DAYS_KEPT = 30;
 function emptyProfile() {
     return {
@@ -68,6 +73,8 @@ function emptyProfile() {
         daily: {},
         skin: "pioneer",
         difficulty: "medium",
+        arcade: {},
+        lastGame: "toolstorm",
     };
 }
 const num = (value) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
@@ -121,6 +128,19 @@ function normalizeProfile(raw) {
         out.skin = p.skin;
     if ((0, content_1.isDifficultyId)(p.difficulty))
         out.difficulty = p.difficulty;
+    if (p.arcade && typeof p.arcade === "object") {
+        for (const [game, list] of Object.entries(p.arcade)) {
+            if (!GAME_ID.test(game) || !Array.isArray(list))
+                continue;
+            out.arcade[game] = list
+                .filter((r) => !!r && typeof r === "object" && typeof r.score === "number")
+                .map((r) => ({ score: num(r.score), stage: num(r.stage), at: num(r.at) }))
+                .sort((a, b) => b.score - a.score)
+                .slice(0, exports.BOARD_SIZE);
+        }
+    }
+    if (typeof p.lastGame === "string" && GAME_ID.test(p.lastGame))
+        out.lastGame = p.lastGame;
     return out;
 }
 /** XP to go from `level` to the next one. Each level asks a little more. */
@@ -196,6 +216,36 @@ function applyRun(profile, run, earned, now = Date.now()) {
 function bestScore(profile, mode) {
     const modes = mode ? [mode] : content_1.MODES.map((m) => m.id);
     return Math.max(0, ...modes.map((m) => profile.boards[m][0]?.score ?? 0));
+}
+/** XP an arcade run earns: the same rate per point as TOOLSTORM, plus stages. */
+function xpForArcadeRun(run) {
+    return Math.floor(run.score / 25) + Math.max(0, run.stage - 1) * 20;
+}
+/**
+ * Fold a finished run of one of the other arcade games into the profile. It
+ * shares the level and the lifetime run count with TOOLSTORM; its score goes on
+ * the game's own board.
+ */
+function applyArcadeRun(profile, run, now = Date.now()) {
+    const next = normalizeProfile(JSON.parse(JSON.stringify(profile)));
+    const levelBefore = levelFor(next.xp).level;
+    next.totals.runs += 1;
+    next.totals.playSeconds += run.elapsed;
+    next.totals.toolEvents += run.toolEvents;
+    const xpGained = xpForArcadeRun(run);
+    next.xp += xpGained;
+    let rank = 0;
+    if (run.score > 0 && GAME_ID.test(run.game)) {
+        const record = { score: run.score, stage: run.stage, at: now };
+        const board = [...(next.arcade[run.game] ?? []), record].sort((a, b) => b.score - a.score).slice(0, exports.BOARD_SIZE);
+        next.arcade[run.game] = board;
+        rank = board.indexOf(record) + 1;
+    }
+    return { profile: next, xpGained, levelBefore, levelAfter: levelFor(next.xp).level, rank, newDailyBest: false };
+}
+/** The best score on an arcade game's board. */
+function arcadeBest(profile, game) {
+    return profile.arcade[game]?.[0]?.score ?? 0;
 }
 function fileProfileStore() {
     const load = () => {

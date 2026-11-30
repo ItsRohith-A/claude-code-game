@@ -198,6 +198,9 @@ function passThrough(argv: string[]): string[] {
   const mode = argv.indexOf("--mode");
   const value = mode !== -1 ? argv[mode + 1] : undefined;
   if (value && /^(storm|endless|zen|daily)$/.test(value)) out.push("--mode", value);
+  const game = argv.indexOf("--game");
+  const pick = game !== -1 ? argv[game + 1] : undefined;
+  if (pick && /^(toolstorm|snake|bricks|stacker|runner)$/.test(pick)) out.push("--game", pick);
   const level = argv.indexOf("--difficulty");
   const choice = level !== -1 ? argv[level + 1] : undefined;
   if (choice && /^(easy|medium|hard)$/.test(choice)) out.push("--difficulty", choice);
@@ -215,10 +218,10 @@ function launch(argv: string[]): number {
     return 1;
   }
 
-  console.log(`TOOLSTORM launched (${used.name}).`);
+  console.log(`TOOLSTORM ARCADE launched (${used.name}).`);
   if (session) console.log(`Attached to session ${session.slice(0, 8)} - your tool calls feed it.`);
   else console.log("No Claude session found yet; it will run standalone.");
-  console.log("Controls: mouse or arrows/A/D move, click or SPACE fires, B bombs, P pauses, Q quits.");
+  console.log("Pick a game with the arrows or the mouse, ENTER to play. P pauses, M goes back to the games, Q quits.");
   return 0;
 }
 

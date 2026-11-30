@@ -1,7 +1,11 @@
 # TOOLSTORM
 
-A terminal arcade shooter for the minutes you spend watching Claude Code work.
+Terminal arcade games for the minutes you spend watching Claude Code work.
 
+**It starts on its own.** Install it, and the next time Claude works a small
+shooter plays in the band above your prompt, fed by what Claude is doing. No
+command, no second pane. For the full arcade (TOOLSTORM, Snake, Bricks,
+Stacker and Runner) run `/toolstorm`.
 It is not a distraction bolted onto your terminal — **Claude's actual tool calls
 are the game**. Every file Claude edits spawns a bug to shoot. Every test that
 passes drops a power-up. Every failing command costs you a heart. Every fifth
@@ -28,6 +32,8 @@ move ←/→/mouse  fire SPACE/click  bomb B/middle  pause P  quit Q
 ## Contents
 
 - [Features](#features)
+- [Playing in your session](#playing-in-your-session)
+- [The arcade](#the-arcade)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Quick start](#quick-start)
@@ -74,6 +80,53 @@ move ←/→/mouse  fire SPACE/click  bomb B/middle  pause P  quit Q
 - **Mouse and keyboard.** The ship follows your pointer and holding the button
   fires; arrow keys and WASD work too. Menus take the mouse and wheel as well.
 - **No dependencies.** Plain Node.js, nothing to install beyond the plugin.
+
+## Playing in your session
+
+While Claude works on a prompt, the band above the prompt shows a few rows of
+TOOLSTORM:
+
+```
+TOOLSTORM · shoot what Claude is doing   Full arcade   Hide
+                    ◆             ◂                    ●
+  ▶   ─     ─     ─              ◣              <◉>
+SCORE 002340   BEST 9120   WAVE 3   ♥♥♡   hover to steer · click for keys
+```
+
+- Claude's tool calls fly in from the right: edits as bugs, new files as
+  splitters, reads as scouts, commands as divers, web and MCP calls as probes,
+  subagents as carriers.
+- Your ship fires on its own and follows the pointer. Click the game to steer
+  with `↑`/`↓` (or `W`/`S`); `Esc` gives the keyboard back to the prompt.
+- Passing tests drop a spread shot, a finished subagent gives a shield, a
+  failed tool costs a heart, and each finished turn clears the wave.
+- The run carries over from turn to turn; your best score is kept.
+- It steps aside when Claude needs you (a permission prompt or a question),
+  when the band is collapsed, and with reduced motion on.
+- **Full arcade** opens the big games beside Claude, as `/toolstorm` does.
+- **Hide** hides it for the rest of the session. To turn it off for good, open
+  `/plugin`, choose TOOLSTORM and switch off *Play in the session*.
+
+It needs a Claude Code with plugin modules in the terminal or the desktop app;
+elsewhere only `/toolstorm` is there.
+
+## The arcade
+
+`/toolstorm` opens a game picker beside Claude. Every game is fed by the same
+tool calls, and every game's runs earn XP towards one shared level.
+
+| Game | What it is | How Claude feeds it |
+| --- | --- | --- |
+| **TOOLSTORM** | The arcade shooter, with modes, bosses, trophies and ships (the rest of this README) | Every tool call is an enemy |
+| **SNAKE** | Eat, grow, don't hit the walls or yourself | Tool calls drop food (edits big, reads small, web calls a short-lived star); commands build walls that fade; a failure bites off 3 segments; a subagent gives ghost mode |
+| **BRICKS** | Brick breaker | Every edit pushes a new row down, new files a tougher one; passing tests drop power-ups; a failure speeds the ball up; a subagent lays a safety net |
+| **STACKER** | Falling-block puzzle | Claude deals the next pieces (reads T, commands O, edits S/Z, new files J/L, web calls I); passing tests clear the bottom row; a failure pushes up a garbage row |
+| **RUNNER** | Three-lane dodge | Commands and edits drop barriers, reads lay coin trails, web calls send drifting barriers, a subagent gives a shield; a failure costs a heart |
+
+In every game a finished turn moves you to the next stage, with a bonus, and
+when Claude needs you the game pauses. `P` pauses, `M` goes back to the picker
+from pause or game over, `R` plays again, `Q` quits. Open one directly with
+`/toolstorm snake` (or `bricks`, `stacker`, `runner`).
 
 ## Requirements
 
@@ -337,7 +390,8 @@ status line comes back exactly as it was.
 
 | Command | What it does |
 | --- | --- |
-| `/toolstorm` | Open the game beside Claude, attached to this session |
+| `/toolstorm` | Open the arcade beside Claude, attached to this session |
+| `/toolstorm snake` | Open one game straight away: `toolstorm`, `snake`, `bricks`, `stacker` or `runner` |
 | `/toolstorm endless` | The same, straight into a mode: `storm`, `endless`, `zen` or `daily` |
 | `/toolstorm hard` | Set the difficulty (`easy`, `medium`, `hard`) and launch; combine as `/toolstorm endless hard` |
 | `/toolstorm install` | Add the scoreboard to your status line |
@@ -368,7 +422,8 @@ received a prompt.
 | Flag | Effect |
 | --- | --- |
 | `--session <id>` | Attach to this Claude Code session |
-| `--mode <m>` | Skip the menu: `storm`, `endless`, `zen` or `daily` |
+| `--game <g>` | Skip the picker: `toolstorm`, `snake`, `bricks`, `stacker` or `runner` |
+| `--mode <m>` | Skip the menus, straight into a TOOLSTORM mode: `storm`, `endless`, `zen` or `daily` |
 | `--difficulty <d>` | `easy`, `medium` or `hard`; saved for later runs |
 | `--bell` | Ring the terminal bell when you are hit or a boss arrives |
 | `--ascii` | Plain ASCII art, for terminals that draw box characters badly |
@@ -568,6 +623,11 @@ src/
 ├── hook.ts          hook entrypoint: tool call -> game event
 ├── statusline.ts    the two-row in-pane scoreboard
 ├── cli.ts           launch / install / simulate
+├── arcade/
+│   ├── arcade.ts    the game picker in front of every game
+│   ├── registry.ts  the list of games
+│   ├── minigame.ts  what the four newer games share: status, log, frame
+│   └── games/       snake, bricks, stacker, runner
 └── game/
     ├── content.ts   enemies, power-ups, bosses, modes, mutators, ships
     ├── engine.ts    the simulation, with no I/O in it
@@ -578,7 +638,11 @@ src/
     ├── screens.ts   title menu, hangar, trophies, high scores
     ├── input.ts     raw-mode keyboard and SGR mouse decoding
     └── main.ts      the 30 fps loop that ties them together
-hooks/hooks.json     the ten async hooks that feed the game
+hooks/hooks.json     the ten async hooks that feed the arcade, and the module
+hooks/register.tsx   the in-session band: Claude Code events -> the band game
+hooks/band-game.tsx  the band game itself, a Client module on the drawing thread
+hooks/band.test.tsx  its tests, run with `claude plugin test .`
+types/index.d.ts     the band's state contract
 skills/toolstorm/    the /toolstorm command
 test/                node:test suites, run against dist/
 ```
@@ -588,6 +652,7 @@ test/                node:test suites, run against dist/
 - **Bump `version`** in `.claude-plugin/plugin.json` (and `package.json`) for
   every release. Installed copies stay on the old version until it changes.
 - Validate the manifests with `claude plugin validate --strict .`.
+- Test the in-session band with `claude plugin test .`.
 
 ## License
 

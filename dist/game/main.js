@@ -8,7 +8,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const bus_1 = require("../bus");
 const paths_1 = require("../paths");
 const profile_1 = require("../profile");
-const app_1 = require("./app");
+const arcade_1 = require("../arcade/arcade");
+const registry_1 = require("../arcade/registry");
 const content_1 = require("./content");
 const render_1 = require("./render");
 const input_1 = require("./input");
@@ -23,6 +24,7 @@ function parseArgs(argv) {
     let bell = process.env.CLAUDE_ARCADE_BELL === "1";
     let mode;
     let difficulty;
+    let game;
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i];
         if (arg === "--session" || arg === "-s") {
@@ -33,6 +35,12 @@ function parseArgs(argv) {
             const value = argv[i + 1];
             if ((0, content_1.isModeId)(value))
                 mode = value;
+            i += 1;
+        }
+        else if (arg === "--game") {
+            const value = argv[i + 1];
+            if ((0, registry_1.isGameId)(value))
+                game = value;
             i += 1;
         }
         else if (arg === "--difficulty") {
@@ -55,7 +63,7 @@ function parseArgs(argv) {
         sessionId = process.env.CLAUDE_ARCADE_SESSION ?? null;
     if (!sessionId)
         sessionId = (0, bus_1.readCurrentSessionId)();
-    return { sessionId, ascii, mouse, bell, mode, difficulty };
+    return { sessionId, ascii, mouse, bell, mode, difficulty, game };
 }
 const ENTER_SCREEN = "\x1b[?1049h\x1b[?25l";
 const LEAVE_SCREEN = "\x1b[?25h\x1b[?1049l";
@@ -70,11 +78,12 @@ function main() {
     let columns = process.stdout.columns ?? 100;
     let rows = process.stdout.rows ?? 30;
     const size = (0, render_1.pickFieldSize)(columns, rows);
-    const app = new app_1.App({
+    const app = new arcade_1.Arcade({
         width: size.width,
         height: size.height,
         attached,
         store: (0, profile_1.fileProfileStore)(),
+        startGame: args.game,
         startMode: args.mode,
         difficulty: args.difficulty,
     });
@@ -96,10 +105,12 @@ function main() {
         if (timer)
             clearInterval(timer);
         input.stop();
-        const score = app.engine?.score ?? 0;
+        const score = app.score();
+        const wasToolstorm = app.screen === "toolstorm";
         app.finishRun();
         // The pre-0.3 single best score, kept for anything still reading it.
-        (0, bus_1.writeHighScore)(score);
+        if (wasToolstorm)
+            (0, bus_1.writeHighScore)(score);
         (0, bus_1.publishState)({ ...app.snapshot(sessionId, process.pid), status: "detached" });
         process.stdout.write(LEAVE_SCREEN);
         process.stdout.write(score > 0 ? `TOOLSTORM - final score ${score}\n` : "TOOLSTORM - see you next time\n");

@@ -111,7 +111,7 @@ function itemBlurb(item, view) {
         case "scores":
             return `best ${(0, profile_1.bestScore)(p)}`;
         case "quit":
-            return "back to work";
+            return view.inArcade ? "back to the game picker" : "back to work";
         default:
             return content_1.MODES.find((m) => m.id === item)?.blurb ?? "";
     }
@@ -131,7 +131,8 @@ function drawTitle(grid, view) {
             (0, grid_1.putText)(grid, left + 25, y, (0, grid_1.clip)(itemBlurb(item, view), blockWidth - 25), selected ? "white" : "dim");
             return;
         }
-        (0, grid_1.putText)(grid, left + 2, y, item.toUpperCase(), selected ? "yellow" : i < 4 ? "white" : "cyan");
+        const label = item === "quit" && view.inArcade ? "ARCADE" : item.toUpperCase();
+        (0, grid_1.putText)(grid, left + 2, y, label, selected ? "yellow" : i < 4 ? "white" : "cyan");
         (0, grid_1.putText)(grid, left + 12, y, (0, grid_1.clip)(itemBlurb(item, view), blockWidth - 12), selected ? "white" : "dim");
     });
     // The player's progress, under the menu.
@@ -146,8 +147,8 @@ function drawTitle(grid, view) {
         (0, grid_1.putText)(grid, left + 16 + label.length, y, `${lvl.into}/${lvl.needed} XP   runs ${p.totals.runs}   kills ${p.totals.kills}`, "dim");
     }
     footer(grid, view, view.mouse
-        ? "↑/↓ or mouse choose   ←/→ difficulty   ENTER/SPACE/click select   Q quit"
-        : "↑/↓ choose   ←/→ difficulty   ENTER/SPACE select   Q quit");
+        ? `↑/↓ or mouse choose   ←/→ difficulty   ENTER/SPACE/click select   ${view.inArcade ? "M games   " : ""}Q quit`
+        : `↑/↓ choose   ←/→ difficulty   ENTER/SPACE select   ${view.inArcade ? "M games   " : ""}Q quit`);
 }
 /** `EASY MEDIUM HARD` with the chosen one lit, like a switch. */
 function drawDifficulty(grid, view, x, y, selected) {

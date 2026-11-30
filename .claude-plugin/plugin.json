@@ -1,8 +1,8 @@
 {
   "name": "toolstorm",
   "displayName": "TOOLSTORM",
-  "description": "TOOLSTORM: a playable terminal arcade shooter fueled by Claude Code's real tool calls. Every Edit spawns a bug, every passing test drops a power-up, every failure costs you a heart, and every fifth turn brings a boss. Four modes, a daily challenge, 30 trophies, levels and unlockable ships. Plays in its own pane with a live score HUD in Claude's status line.",
-  "version": "0.3.1",
+  "description": "TOOLSTORM: terminal arcade games fueled by Claude Code's real tool calls. While Claude works, a small shooter plays right in the band above your prompt; /toolstorm opens the full arcade beside Claude: the TOOLSTORM shooter (four modes, bosses, 30 trophies, ships) plus Snake, Bricks, Stacker and Runner, each fed by what Claude does. Every Edit spawns enemies, passing tests drop power-ups, failures cost a heart.",
+  "version": "0.4.0",
   "author": {
     "name": "Rohith A"
   },
@@ -17,5 +17,14 @@
     "statusline",
     "hooks",
     "fun"
-  ]
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "in_session_game": {
+      "type": "boolean",
+      "title": "Play in the session",
+      "description": "Show a small TOOLSTORM game in the band above the prompt while Claude works. Off leaves only /toolstorm.",
+      "default": true
+    }
+  }
 }

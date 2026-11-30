@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.4.0 — 2026-11-30
+
+TOOLSTORM becomes an arcade, and it now plays where you already are.
+
+### New
+
+- **Plays in your session.** While Claude works, a small side-scrolling
+  TOOLSTORM runs in the band above the prompt, fed by the same tool calls:
+  edits, reads, commands, web calls and subagents fly in as enemies, passing
+  tests drop a spread shot, a failed tool costs a heart and a finished turn
+  clears the wave. Your ship follows the pointer and fires on its own; click
+  the game for arrow keys. The run carries over between turns and the best
+  score is kept. No command or second pane needed. **Hide** turns it off for
+  the session, and the *Play in the session* option in `/plugin` turns it off
+  for good. **Full arcade** opens the big game beside Claude.
+- **The arcade.** `/toolstorm` opens a game picker with five games, each fed
+  by Claude's work:
+  - **TOOLSTORM**, the shooter, unchanged.
+  - **SNAKE**: tool calls drop the food, commands build walls that fade, a
+    failed tool bites off your tail, a subagent gives you ghost mode.
+  - **BRICKS**: every edit pushes a new row of bricks down at you, passing
+    tests drop power-ups (wide paddle, multi-ball, slow ball, extra life), a
+    failure speeds the ball up, a subagent lays a safety net.
+  - **STACKER**: a falling-block puzzle where Claude deals the pieces, passing
+    tests clear the bottom row and a failure pushes up a garbage row.
+  - **RUNNER**: three lanes; commands and edits drop barriers, reads lay coin
+    trails, web calls send drifting barriers, a subagent gives a shield.
+- `/toolstorm snake` (or `bricks`, `stacker`, `runner`, `toolstorm`) and
+  `--game <id>` open a game straight away. A TOOLSTORM mode (`endless`, ...)
+  still goes straight into TOOLSTORM.
+- Every game has its own top-ten board, shown in the picker, and all of them
+  earn XP towards the one shared level.
+- The status line shows which game is on screen and its stage.
+
+### Changed
+
+- TOOLSTORM's title menu has **ARCADE** in place of QUIT, back to the picker;
+  `Q` still quits from anywhere.
+
 ## 0.3.1 — 2026-10-04
 
 ### Fixed

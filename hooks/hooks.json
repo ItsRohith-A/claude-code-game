@@ -1,5 +1,8 @@
 {
   "description": "TOOLSTORM: turns Claude Code's real tool calls into events for the arcade game running in a separate pane. Every hook is async, so the game can never slow down actual work.",
+  "modules": [
+    "./register.tsx"
+  ],
   "hooks": {
     "SessionStart": [
       {

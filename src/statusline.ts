@@ -126,7 +126,7 @@ function gameRow(state: GameState | null): string {
   const level = typeof state.level === "number" ? paint(`lvl ${state.level}`, C.cyan) : null;
 
   if (state.status === "menu") {
-    parts.push(paint("on the title screen", C.dim));
+    parts.push(paint("in the menu", C.dim));
     if (level) parts.push(level);
     if (state.highScore > 0) parts.push(paint(`best ${state.highScore}`, C.dim));
     return parts.join(paint(" │ ", C.dim));
@@ -152,7 +152,7 @@ function gameRow(state: GameState | null): string {
   }
 
   parts.push(paint(String(state.score).padStart(6, "0"), C.white));
-  parts.push(`${paint("wave", C.dim)} ${paint(String(state.wave), C.cyan)}`);
+  parts.push(`${paint(state.waveLabel ?? "wave", C.dim)} ${paint(String(state.wave), C.cyan)}`);
   parts.push(state.mode === "ZEN" ? paint("zen", C.green) : hearts(state.lives, state.maxLives));
   if (typeof state.bombs === "number" && state.bombs > 0) {
     parts.push(paint("✹".repeat(state.bombs), C.red));

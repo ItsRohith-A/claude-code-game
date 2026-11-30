@@ -41,6 +41,11 @@ export interface AppOptions {
   difficulty?: DifficultyId;
   today?: () => Date;
   rng?: () => number;
+  /**
+   * Running inside the arcade: the title menu's last row goes back to the game
+   * picker instead of quitting.
+   */
+  inArcade?: boolean;
 }
 
 export interface FrameOptions {
@@ -57,6 +62,7 @@ const ACHIEVEMENT_CHECK_S = 0.5;
 const MIN_RECORDED_S = 5;
 
 export class App {
+  readonly id = "toolstorm";
   screen: Screen = "title";
   cursor = 0;
   listCursor = 0;
@@ -64,10 +70,13 @@ export class App {
   profile: Profile;
   summary: RunSummary | null = null;
   quitRequested = false;
+  /** Inside the arcade: the player asked to go back to the game picker. */
+  exitRequested = false;
 
   private width: number;
   private height: number;
   private readonly attached: boolean;
+  private readonly inArcade: boolean;
   private readonly store: ProfileStore;
   private readonly today: () => Date;
   private readonly rng: () => number;
@@ -92,6 +101,7 @@ export class App {
     this.width = options.width;
     this.height = options.height;
     this.attached = options.attached;
+    this.inArcade = options.inArcade ?? false;
     this.store = options.store;
     this.today = options.today ?? (() => new Date());
     this.rng = options.rng ?? Math.random;
@@ -159,6 +169,7 @@ export class App {
     if (command === "up") this.cursor = (this.cursor + TITLE_ITEMS.length - 1) % TITLE_ITEMS.length;
     else if (command === "down") this.cursor = (this.cursor + 1) % TITLE_ITEMS.length;
     else if (command === "confirm" || command === "fire") this.select();
+    else if ((command === "back" || command === "menu") && this.inArcade) this.exitRequested = true;
   }
 
   private handleList(command: Command, length: number, onConfirm?: () => void): void {
@@ -181,7 +192,8 @@ export class App {
         this.listCursor = 0;
         break;
       case "quit":
-        this.quitRequested = true;
+        if (this.inArcade) this.exitRequested = true;
+        else this.quitRequested = true;
         break;
       case "difficulty":
         this.shiftDifficulty(1);
@@ -386,6 +398,11 @@ export class App {
     return cues;
   }
 
+  /** Score of the run in progress, or 0. */
+  score(): number {
+    return this.engine?.score ?? 0;
+  }
+
   // -------------------------------------------------------------- drawing ---
 
   frame(opts: FrameOptions): string {
@@ -420,6 +437,7 @@ export class App {
       daily: dailyMutator(day),
       dailyBest: this.profile.daily[day] ?? 0,
       notice: this.notice,
+      inArcade: this.inArcade,
     });
   }
 

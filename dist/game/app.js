@@ -12,6 +12,7 @@ const ACHIEVEMENT_CHECK_S = 0.5;
 /** A run this short with no score is not worth a line in the profile. */
 const MIN_RECORDED_S = 5;
 class App {
+    id = "toolstorm";
     screen = "title";
     cursor = 0;
     listCursor = 0;
@@ -19,9 +20,12 @@ class App {
     profile;
     summary = null;
     quitRequested = false;
+    /** Inside the arcade: the player asked to go back to the game picker. */
+    exitRequested = false;
     width;
     height;
     attached;
+    inArcade;
     store;
     today;
     rng;
@@ -45,6 +49,7 @@ class App {
         this.width = options.width;
         this.height = options.height;
         this.attached = options.attached;
+        this.inArcade = options.inArcade ?? false;
         this.store = options.store;
         this.today = options.today ?? (() => new Date());
         this.rng = options.rng ?? Math.random;
@@ -120,6 +125,8 @@ class App {
             this.cursor = (this.cursor + 1) % screens_1.TITLE_ITEMS.length;
         else if (command === "confirm" || command === "fire")
             this.select();
+        else if ((command === "back" || command === "menu") && this.inArcade)
+            this.exitRequested = true;
     }
     handleList(command, length, onConfirm) {
         if (command === "up")
@@ -144,7 +151,10 @@ class App {
                 this.listCursor = 0;
                 break;
             case "quit":
-                this.quitRequested = true;
+                if (this.inArcade)
+                    this.exitRequested = true;
+                else
+                    this.quitRequested = true;
                 break;
             case "difficulty":
                 this.shiftDifficulty(1);
@@ -345,6 +355,10 @@ class App {
         engine.cues = [];
         return cues;
     }
+    /** Score of the run in progress, or 0. */
+    score() {
+        return this.engine?.score ?? 0;
+    }
     // -------------------------------------------------------------- drawing ---
     frame(opts) {
         this.lastColumns = opts.columns;
@@ -378,6 +392,7 @@ class App {
             daily: (0, content_1.dailyMutator)(day),
             dailyBest: this.profile.daily[day] ?? 0,
             notice: this.notice,
+            inArcade: this.inArcade,
         });
     }
     /** What the status line shows. */
