@@ -14,9 +14,9 @@ function engine(on: On, store: Record<string, unknown> = {}): void {
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('turn.start', (_$, e) => ({ turnId: e.turnId }))
   on('turn.complete', (_$, e) => ({ text: e.answer }))
-  on('tool.call', () => ({ result: 'ok' }) as never)
+  on('classic.PostToolUse', () => ({}))
+  on('classic.PostToolUseFailure', () => ({}))
   on('classic.Notification', () => ({}))
-  on('classic.PermissionRequest', () => ({}))
   on('ui.toast', () => ({ value: undefined }) as never)
   on('ui.render', () => ({ type: 'engine', ref: 0 }) as never)
 }
@@ -42,7 +42,6 @@ test('while Claude works, the band runs the game', async ($, on) => {
   await $.turn.start({ text: 'fix the login bug', turnId: 't1' } as never)
 
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ key: 'full' })).toBeDefined()
   expect(await ui.find({ key: 'hide' })).toBeDefined()
   await ui.resize({ columns: 80, rows: 7, in: 'game' })
   await ui.advance(500)
@@ -59,14 +58,14 @@ test('an edit Claude makes flies in as enemies', async ($, on) => {
   await ui.resize({ columns: 80, rows: 7, in: 'game' })
   await ui.advance(100)
 
-  await $.tool.call({ tool: 'Edit', file_path: '/src/auth.ts', old_string: 'a', new_string: 'b' } as never)
+  await $.classic.PostToolUse({ tool_name: 'Edit', tool_input: { file_path: '/src/auth.ts' }, tool_response: {}, tool_use_id: 'u1' } as never)
   // Enemies enter just past the right edge and fly left.
   await ui.advance(800)
   expect(await screen(ui)).toMatch(/◆/)
   await ui.unmount()
 })
 
-test('nothing is drawn when Claude is idle, or after Hide', async ($, on) => {
+test('nothing is drawn when Claude is idle, collapsed, or after Hide', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as never)
 
@@ -90,7 +89,7 @@ test('Hide is only for this session; the option turns it off for good', { option
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as never)
   await $.turn.start({ text: 'go', turnId: 't1' } as never)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect(await ui.find({ key: 'full' })).toBeUndefined()
+  expect(await ui.find({ key: 'hide' })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -119,4 +118,30 @@ test('a run is kept across turns and the best score is saved', async ($, on) => 
   await fresh.advance(100)
   expect(await screen(fresh)).toMatch(/BEST 4200/)
   await fresh.unmount()
+})
+
+test('when Claude asks the person something, the game steps aside until the next tool call', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as never)
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  await $.classic.Notification({ message: 'Claude needs your permission', notification_type: 'permission_prompt' } as never)
+  const waiting = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await waiting.find({ key: 'hide' })).toBeUndefined()
+  await waiting.unmount()
+
+  await $.classic.PostToolUse({ tool_name: 'Bash', tool_input: { command: 'npm test' }, tool_response: {}, tool_use_id: 'u2' } as never)
+  const back = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await back.find({ key: 'hide' })).toBeDefined()
+  await back.unmount()
+})
+
+test('VS Code and the mobile apps, which draw no Client, get no game', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true } as never)
+  await $.turn.start({ text: 'go', turnId: 't1' } as never)
+  for (const surface of ['vscode', 'mobile'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+    expect(await ui.find({ key: 'hide' })).toBeUndefined()
+    await ui.unmount()
+  }
 })

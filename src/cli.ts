@@ -244,7 +244,7 @@ function readSettings(file: string): { settings: Settings } | { error: string } 
   }
   if (!text.trim()) return { settings: {} };
   try {
-    const parsed = JSON.parse(text.replace(/^﻿/, "")) as unknown;
+    const parsed = JSON.parse(text.replace(/^\uFEFF/, "")) as unknown;
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       return { settings: parsed as Settings };
     }

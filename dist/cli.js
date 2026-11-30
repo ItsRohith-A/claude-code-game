@@ -239,7 +239,7 @@ function readSettings(file) {
     if (!text.trim())
         return { settings: {} };
     try {
-        const parsed = JSON.parse(text.replace(/^﻿/, ""));
+        const parsed = JSON.parse(text.replace(/^\uFEFF/, ""));
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
             return { settings: parsed };
         }

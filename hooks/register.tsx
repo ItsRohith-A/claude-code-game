@@ -4,18 +4,15 @@
  * the game is there without a command, a split pane or a second terminal.
  * `/toolstorm` still opens the full arcade beside Claude.
  *
- * This module only turns Claude Code's events into game events and draws the
- * band; the game itself runs in `band-game.tsx` as a `Client`, on the
- * drawing thread, with its own timer and input.
+ * This module only listens. It reads which tool Claude used after the call is
+ * over, never changes or decides anything about a call, runs no tool or
+ * program and sends nothing anywhere. The game itself runs in
+ * `band-game.tsx` as a `Client`, on the drawing thread, with its own timer
+ * and input.
  */
-import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { BandEvent, BandKind, BandProps, BandRun } from '../types'
-
-const eventsAtom = atom({ plugin: 'toolstorm', key: 'events' } as const, [])
-const hiddenAtom = atom({ plugin: 'toolstorm', key: 'hidden' } as const, false)
-const needsYouAtom = atom({ plugin: 'toolstorm', key: 'needsYou' } as const, false)
+import type { BandEvent, BandKind, BandProps, BandRun } from './band-types'
 
 /** Events kept for the game to read; it takes only those newer than it has seen. */
 const EVENTS_KEPT = 24
@@ -26,14 +23,17 @@ const VERIFY = /^(npm|pnpm|yarn|bun)\s+(run\s+)?(test|build|lint|check|typecheck
 
 const session = {
   isEnabled: true,
+  isHidden: false,
+  needsYou: false,
   seq: 0,
   best: 0,
+  events: [] as BandEvent[],
   /** The run as the game last posted it, handed back when the band returns. */
   run: null as BandRun | null,
 }
 
 /** Tool name (and outcome) to what it becomes in the game, as in the full game. */
-export function classify(tool: string, input: Readonly<Record<string, unknown>>, isError: boolean): BandKind | null {
+export function classify(tool: string, input: unknown, isError: boolean): BandKind | null {
   if (isError) return 'damage'
   switch (tool) {
     case 'Edit':
@@ -54,7 +54,8 @@ export function classify(tool: string, input: Readonly<Record<string, unknown>>,
       return 'carrier'
     case 'Bash':
     case 'PowerShell': {
-      const command = typeof input['command'] === 'string' ? input['command'] : ''
+      const fields = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
+      const command = typeof fields['command'] === 'string' ? fields['command'] : ''
       const steps = command.split(/&&|\|\||;/).map(s => s.trim())
       return steps.some(s => VERIFY.test(s)) ? 'powerup' : 'diver'
     }
@@ -63,52 +64,26 @@ export function classify(tool: string, input: Readonly<Record<string, unknown>>,
   }
 }
 
-/** A short, harmless label: a file's base name or the tool, never arguments. */
-function labelFor(tool: string, input: Readonly<Record<string, unknown>>): string {
-  const path = input['file_path'] ?? input['notebook_path']
-  if (typeof path === 'string') return path.split(/[\\/]/).pop()?.slice(0, 24) ?? tool
-  return tool.replace(/^mcp__/, '').slice(0, 24)
-}
-
-/**
- * The game is never worth a failed tool call: anything this module does on
- * the way through one of Claude's events is caught and dropped.
- */
-async function quietly(work: () => Promise<void>): Promise<void> {
+/** Redraw the band, so the game sees the newest events or steps aside. */
+function redraw($: EngineInterface): void {
   try {
-    await work()
+    $.ui.invalidate('ui.render')
   } catch {
-    /* the game misses one event; Claude's work goes on */
+    /* an older Claude Code redraws on its own next frame */
   }
 }
 
-async function push($: EngineInterface, kind: BandKind, label: string): Promise<void> {
+function push($: EngineInterface, kind: BandKind | null): void {
+  if (!kind || !session.isEnabled) return
   session.seq += 1
-  const event: BandEvent = { seq: session.seq, kind, label }
-  await update($, eventsAtom, list => [...list, event].slice(-EVENTS_KEPT))
+  session.events = [...session.events, { seq: session.seq, kind }].slice(-EVENTS_KEPT)
+  redraw($)
 }
 
-async function setNeedsYou($: EngineInterface, needsYou: boolean): Promise<void> {
-  if ((await read($, needsYouAtom)) !== needsYou) await update($, needsYouAtom, () => needsYou)
-}
-
-/** Opens the full arcade beside Claude, as `/toolstorm` does. */
-async function openArcade($: EngineInterface): Promise<void> {
-  try {
-    const id = await $.session.id()
-    const result = await $.process.run(['node', `${$.plugin.root}/dist/cli.js`, 'launch', '--session', id], { timeoutMs: 15000 })
-    if (result.exitCode !== 0) $.ui.toast('TOOLSTORM: no terminal to split here. Run /toolstorm for the command to use.')
-  } catch {
-    $.ui.toast('TOOLSTORM: could not open the arcade. Run /toolstorm instead.')
-  }
-}
-
-async function remember($: EngineInterface, run: BandRun): Promise<void> {
-  session.run = run.lives > 0 ? run : null
-  if (run.score > session.best) {
-    session.best = run.score
-    await $.store.set('bandBest', run.score)
-  }
+function setNeedsYou($: EngineInterface, needsYou: boolean): void {
+  if (session.needsYou === needsYou) return
+  session.needsYou = needsYou
+  redraw($)
 }
 
 function readRun(data: unknown): BandRun | null {
@@ -122,100 +97,108 @@ function readRun(data: unknown): BandRun | null {
 
 export const register: Register = (on, options) => {
   session.isEnabled = options['in_session_game'] !== false
+  session.isHidden = false
+  session.needsYou = false
   session.seq = 0
+  session.events = []
   session.run = null
 
+  // Reads the best score this game has saved on this computer.
   on('session.start', async ($, e, next) => {
-    await quietly(async () => {
+    try {
       const best = await $.store.get('bandBest')
       session.best = typeof best === 'number' ? best : 0
-    })
+    } catch {
+      session.best = 0
+    }
     return next(e)
   })
 
-  on('turn.start', async ($, e, next) => {
-    const started = await next(e)
-    await quietly(() => setNeedsYou($, false))
-    return started
-  })
-
-  on('tool.call', async ($, e, next) => {
-    const ran = await next(e)
-    if (!session.isEnabled || e.agentId) return ran
-    await quietly(async () => {
-      const input = e as unknown as Readonly<Record<string, unknown>>
-      const isError = (ran as { isError?: boolean }).isError === true
-      const kind = classify(e.tool, input, isError)
-      await setNeedsYou($, false)
-      if (kind) await push($, kind, labelFor(e.tool, input))
-    })
-    return ran
-  })
-
-  on('classic.PermissionRequest', async ($, e, next) => {
-    await quietly(() => setNeedsYou($, true))
+  // A new prompt: Claude is no longer waiting on the person.
+  on('turn.start', ($, e, next) => {
+    setNeedsYou($, false)
     return next(e)
   })
 
-  on('classic.Notification', async ($, e, next) => {
-    if (NEEDS_YOU.has(e.notification_type)) await quietly(() => setNeedsYou($, true))
+  // After a tool call finished: which tool it was becomes an enemy or a power-up.
+  on('classic.PostToolUse', ($, e, next) => {
+    setNeedsYou($, false)
+    push($, classify(e.tool_name, e.tool_input, false))
     return next(e)
   })
 
-  on('classic.SubagentStop', async ($, e, next) => {
-    if (session.isEnabled) await quietly(() => push($, 'ally', 'subagent'))
+  // After a tool call failed: the player loses a heart. Esc on Claude costs nothing.
+  on('classic.PostToolUseFailure', ($, e, next) => {
+    if (!e.is_interrupt) push($, 'damage')
     return next(e)
   })
 
-  on('classic.PreCompact', async ($, e, next) => {
-    if (session.isEnabled) await quietly(() => push($, 'supply', 'compact'))
+  // Claude asks the person something: the game steps aside until the next tool call.
+  on('classic.Notification', ($, e, next) => {
+    if (NEEDS_YOU.has(e.notification_type)) setNeedsYou($, true)
     return next(e)
   })
 
-  on('turn.complete', async ($, e, next) => {
-    const done = await next(e)
-    if (!e.agentId && session.isEnabled) await quietly(() => push($, 'wave_clear', 'turn'))
-    return done
+  // A subagent finished: the player gets a shield.
+  on('classic.SubagentStop', ($, e, next) => {
+    push($, 'ally')
+    return next(e)
   })
 
+  // The context was compacted: the player gets a life back.
+  on('classic.PreCompact', ($, e, next) => {
+    push($, 'supply')
+    return next(e)
+  })
+
+  // Claude finished the turn: the wave is cleared.
+  on('turn.complete', ($, e, next) => {
+    if (!e.agentId) push($, 'wave_clear')
+    return next(e)
+  })
+
+  // The game reports its run, so the next turn resumes it and a new best is saved.
   on('ui.message', async ($, e, next) => {
-    const d = e.data as Record<string, unknown> | null
-    if (d && d['type'] === 'full') await openArcade($)
     const run = readRun(e.data)
-    if (run) await quietly(() => remember($, run))
+    if (run) {
+      session.run = run.lives > 0 ? run : null
+      if (run.score > session.best) {
+        session.best = run.score
+        try {
+          await $.store.set('bandBest', run.score)
+        } catch {
+          /* the best score is kept for this session only */
+        }
+      }
+    }
     return next(e)
   })
 
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+  // Draws the game above the prompt while Claude works.
+  on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => {
     // Collapsed, the tree would draw nowhere while its timer kept running.
-    if (!session.isEnabled || e.props.hasSurvey || e.props.isCollapsed || !e.props.isWorking || e.props.view.agentId) return next(e)
-    if ((await read($, hiddenAtom)) || (await read($, needsYouAtom))) return next(e)
+    if (!session.isEnabled || session.isHidden || session.needsYou) return next(e)
+    if (e.props.hasSurvey || e.props.isCollapsed || !e.props.isWorking || e.props.view.agentId) return next(e)
     if (e.props.maxRows < 5 || e.props.bodyColumns < 40) return next(e)
+    // Only the terminal and the desktop app draw a Client.
+    if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
 
-    const table = $.ui.resolve(e)
-    // A surface with no Client (VS Code, the mobile apps) gets no game.
-    if (!('Client' in table)) return next(e)
-    const { Box, Button, Client, Text } = table
-
-    const props: BandProps = { events: await read($, eventsAtom), best: session.best, resume: session.run }
+    const { Box, Button, Client, Text } = $.ui.resolve(e)
+    const props: BandProps = { events: session.events, best: session.best, resume: session.run }
+    const width = Math.min(e.props.bodyColumns, 110)
     const rows = Math.min(7, e.props.maxRows - 1)
+    const hide = (): void => {
+      session.isHidden = true
+      redraw($)
+      $.ui.toast('TOOLSTORM: hidden for this session. Turn it off for good in /plugin, TOOLSTORM, Configure.')
+    }
     return (
       <Box flexDirection="column">
         <Box flexDirection="row" columnGap={2}>
-          <Text dimColor>TOOLSTORM · shoot what Claude is doing</Text>
-          <Button key="full" label="Full arcade" plain onPress={() => openArcade($)} />
-          <Button
-            key="hide"
-            label="Hide"
-            plain
-            dimColor
-            onPress={async () => {
-              await update($, hiddenAtom, () => true)
-              $.ui.toast('TOOLSTORM: hidden for this session. Turn it off for good in /plugin, TOOLSTORM, Configure.')
-            }}
-          />
+          <Text dimColor>TOOLSTORM · shoot what Claude is doing · /toolstorm for the full arcade</Text>
+          <Button key="hide" label="Hide" plain dimColor onPress={hide} />
         </Box>
-        <Client key="game" module="./band-game.tsx" props={props} width={Math.min(e.props.bodyColumns, 110)} height={rows} />
+        <Client module="./band-game.tsx" key="game" props={props} width={width} height={rows} />
       </Box>
     )
   })

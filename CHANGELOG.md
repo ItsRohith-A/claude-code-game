@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.1 — 2026-11-30
+
+### Changed
+
+- The in-session game only listens now: it reads Claude's tool calls after
+  they finish (`PostToolUse`, `PostToolUseFailure`) instead of hooking the
+  calls themselves, no longer hooks permission requests (a permission
+  notification pauses it instead), and every hook hands its event on
+  unchanged.
+- It starts no programs: the **Full arcade** button is gone; the band says
+  `/toolstorm for the full arcade` instead.
+- The README says exactly what each hook reads and does, which programs the
+  plugin starts and that nothing is sent anywhere.
+
+### Fixed
+
+- An invisible character (a byte-order mark) written as-is in the settings
+  reader is now an escape, `\uFEFF`.
+
 ## 0.4.0 — 2026-11-30
 
 TOOLSTORM becomes an arcade, and it now plays where you already are.

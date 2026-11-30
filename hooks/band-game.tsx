@@ -10,7 +10,7 @@
  */
 import type { ClientKeyEvent, ClientModule, ClientPointerEvent, ClientSurface } from 'claude-code'
 
-import type { BandEvent, BandKind, BandPost, BandProps, BandRun } from '../types'
+import type { BandEvent, BandKind, BandPost, BandProps, BandRun } from './band-types'
 
 type EnemyKind = 'bug' | 'splitter' | 'scout' | 'diver' | 'probe' | 'carrier'
 

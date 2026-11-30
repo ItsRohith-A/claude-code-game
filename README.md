@@ -49,6 +49,7 @@ move ←/→/mouse  fire SPACE/click  bomb B/middle  pause P  quit Q
 - [Uninstalling](#uninstalling)
 - [Troubleshooting](#troubleshooting)
 - [Privacy and performance](#privacy-and-performance)
+- [What the plugin runs, reads and sends](#what-the-plugin-runs-reads-and-sends)
 - [How it works](#how-it-works)
 - [Development](#development)
 
@@ -87,7 +88,7 @@ While Claude works on a prompt, the band above the prompt shows a few rows of
 TOOLSTORM:
 
 ```
-TOOLSTORM · shoot what Claude is doing   Full arcade   Hide
+TOOLSTORM · shoot what Claude is doing · /toolstorm for the full arcade   Hide
                     ◆             ◂                    ●
   ▶   ─     ─     ─              ◣              <◉>
 SCORE 002340   BEST 9120   WAVE 3   ♥♥♡   hover to steer · click for keys
@@ -101,9 +102,11 @@ SCORE 002340   BEST 9120   WAVE 3   ♥♥♡   hover to steer · click for keys
 - Passing tests drop a spread shot, a finished subagent gives a shield, a
   failed tool costs a heart, and each finished turn clears the wave.
 - The run carries over from turn to turn; your best score is kept.
-- It steps aside when Claude needs you (a permission prompt or a question),
-  when the band is collapsed, and with reduced motion on.
-- **Full arcade** opens the big games beside Claude, as `/toolstorm` does.
+- It steps aside when Claude needs you (a permission prompt or a question)
+  until Claude's next tool call, when the band is collapsed, and with reduced
+  motion on.
+- It only listens to Claude Code's events; see
+  [What the plugin runs, reads and sends](#what-the-plugin-runs-reads-and-sends).
 - **Hide** hides it for the rest of the session. To turn it off for good, open
   `/plugin`, choose TOOLSTORM and switch off *Play in the session*.
 
@@ -570,6 +573,66 @@ about 100 ms of CPU. When no game is open it reads one small file and exits
 without writing. The scoreboard adds about 70 ms every 2 seconds. None of it
 runs on Claude's critical path, so your session never waits on the game.
 
+## What the plugin runs, reads and sends
+
+TOOLSTORM sends nothing over the network, from any part of it. It fetches
+nothing, calls no other plugin and is called by no other plugin. Everything
+below stays on your computer.
+
+### The in-session game (`hooks/register.tsx`, `hooks/band-game.tsx`)
+
+A Claude Code hooks module. It only listens: every hook hands the event on
+unchanged (`return next(e)`), so it never decides, blocks, allows, asks or
+changes anything about a tool call, a prompt or a permission. It calls no
+tool, runs no program or command, reads no file and sends nothing out.
+
+| Hook | When it runs | What it reads | What it does |
+| --- | --- | --- | --- |
+| `session.start` | A session starts | The game's own saved best score (`bandBest` in the plugin's store) | Shows it as BEST |
+| `turn.start` | You send a prompt | Nothing | Clears the "Claude needs you" pause |
+| `classic.PostToolUse` | After one of Claude's tool calls has finished | The tool's name; for `Bash` and `PowerShell`, whether the command starts with a test, build or lint runner (`npm test`, `pytest`, `cargo test`, ...) | Adds the matching enemy or power-up to the game |
+| `classic.PostToolUseFailure` | After a tool call failed | Whether you interrupted it | Costs a heart, unless you pressed Esc |
+| `classic.Notification` | Claude Code shows a notification | Its type | On a permission prompt or a question for you, the game steps aside |
+| `classic.SubagentStop` | A subagent finished | Nothing | Gives the ship a shield |
+| `classic.PreCompact` | The context is about to be compacted | Nothing | Gives back a heart |
+| `turn.complete` | Claude finished the turn | Whether it was a subagent's turn | Clears the wave |
+| `ui.message` | The game reports its score | The score, hearts and wave | Keeps the run for the next turn; saves a new best score in the plugin's store |
+| `ui.render` (`AbovePrompt`) | Claude Code draws the band above the prompt | Whether Claude is working and how much room there is | Draws the game, or nothing |
+
+The game itself (`band-game.tsx`) runs on Claude Code's drawing thread. It
+reads only the events above, your pointer over it and the keys you press
+after clicking it.
+
+Neither file keeps a file name, a command's text, a prompt or anything else
+from the conversation: only which kind of tool was used.
+
+### The command hooks (`hooks/hooks.json`, `dist/hook.js`)
+
+These feed the full arcade in its own pane. Each runs one fixed command,
+`node "${CLAUDE_PLUGIN_ROOT}/dist/hook.js" <event>`, in the background
+(`async`), on `SessionStart`, `UserPromptSubmit`, `PostToolUse`,
+`PostToolUseFailure`, `PermissionRequest`, `Notification`, `Stop`,
+`SubagentStop`, `PreCompact` and `SessionEnd`. Each reads the hook's input
+and appends one line to `~/.claude-arcade/sessions/<id>.jsonl` (what is kept
+is in [Privacy and performance](#privacy-and-performance)). None of them
+answers the hook: they decide nothing, block nothing and change nothing,
+including on `PermissionRequest`, where the hook only tells the game to pause.
+
+### Programs it starts
+
+- `node`, for the command hooks above and for `/toolstorm`, which asks Claude
+  to run one of these fixed commands: `node "${CLAUDE_PLUGIN_ROOT}/dist/cli.js"`
+  with `launch`, `play`, `install-statusline`, `remove-statusline` or
+  `status`, plus the options in [Commands and options](#commands-and-options).
+- To open the arcade beside Claude, `launch` starts the first of these that
+  fits where Claude runs, to split the pane or open a window: `tmux`,
+  `zellij`, `wezterm`, `kitty`, `wt` (Windows Terminal), `cmd.exe`,
+  `osascript` (iTerm2 and Terminal.app on macOS), `x-terminal-emulator`,
+  `gnome-terminal`, `konsole`, `alacritty` or `xterm`. The program it opens
+  there is the game, `node "${CLAUDE_PLUGIN_ROOT}/dist/game/main.js"`.
+- `install-statusline` changes one key in `~/.claude/settings.json`; see
+  [The status-line scoreboard](#the-status-line-scoreboard).
+
 ## How it works
 
 Two facts about Claude Code shape the design:
@@ -640,9 +703,9 @@ src/
     └── main.ts      the 30 fps loop that ties them together
 hooks/hooks.json     the ten async hooks that feed the arcade, and the module
 hooks/register.tsx   the in-session band: Claude Code events -> the band game
+hooks/band-types.ts  the data passed between the two
 hooks/band-game.tsx  the band game itself, a Client module on the drawing thread
 hooks/band.test.tsx  its tests, run with `claude plugin test .`
-types/index.d.ts     the band's state contract
 skills/toolstorm/    the /toolstorm command
 test/                node:test suites, run against dist/
 ```
