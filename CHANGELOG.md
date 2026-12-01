@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.2 — 2026-11-30
+
+### Changed
+
+- The ten command hooks that feed the full arcade moved from
+  `hooks/hooks.json` into `.claude-plugin/plugin.json`; `hooks/hooks.json`
+  now only names the in-session game's module.
+- The in-session game's two files no longer import a shared types file; each
+  keeps its own copy of the few types they share.
+- Its tests moved from `hooks/` to `test/band.test.tsx`.
+- The README lists each call the in-session game makes, where it goes and
+  what it carries.
+
 ## 0.4.1 — 2026-11-30
 
 ### Changed

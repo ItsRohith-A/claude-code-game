@@ -606,7 +606,19 @@ after clicking it.
 Neither file keeps a file name, a command's text, a prompt or anything else
 from the conversation: only which kind of tool was used.
 
-### The command hooks (`hooks/hooks.json`, `dist/hook.js`)
+#### What the in-session game sends, and where
+
+Everything it sends stays inside Claude Code on your computer:
+
+| Call | Sent to | What it carries |
+| --- | --- | --- |
+| `surface.post(...)` in `band-game.tsx` | `register.tsx`, as the `ui.message` event above, once a second | `{ type: "run", run: { score, lives, wave } }`: three numbers |
+| `$.store.get("bandBest")`, `$.store.set("bandBest", n)` | The plugin's own store in Claude Code | The best score, one number |
+| `$.ui.invalidate("ui.render")` | Claude Code's drawing | Nothing: it asks Claude Code to draw the band again, so the game sees a new event or steps aside. It sends no data and changes nothing else |
+| `$.ui.toast(text)` | Your screen | The fixed message shown when you press Hide |
+| `<Client module="./band-game.tsx" />` | Claude Code's drawing thread | The props above: the event kinds, the best score and the run in progress |
+
+### The command hooks (`.claude-plugin/plugin.json`, `dist/hook.js`)
 
 These feed the full arcade in its own pane. Each runs one fixed command,
 `node "${CLAUDE_PLUGIN_ROOT}/dist/hook.js" <event>`, in the background
@@ -701,13 +713,12 @@ src/
     ├── screens.ts   title menu, hangar, trophies, high scores
     ├── input.ts     raw-mode keyboard and SGR mouse decoding
     └── main.ts      the 30 fps loop that ties them together
-hooks/hooks.json     the ten async hooks that feed the arcade, and the module
+hooks/hooks.json     names the in-session game's module, nothing else
 hooks/register.tsx   the in-session band: Claude Code events -> the band game
-hooks/band-types.ts  the data passed between the two
 hooks/band-game.tsx  the band game itself, a Client module on the drawing thread
-hooks/band.test.tsx  its tests, run with `claude plugin test .`
 skills/toolstorm/    the /toolstorm command
-test/                node:test suites, run against dist/
+test/                node:test suites, run against dist/, and band.test.tsx,
+                     the in-session game's tests, run with `claude plugin test .`
 ```
 
 - **Commit `dist/`.** Plugins install straight from the repository with no

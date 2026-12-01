@@ -12,7 +12,35 @@
  */
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { BandEvent, BandKind, BandProps, BandRun } from './band-types'
+// The data passed between register.tsx and band-game.tsx; the two files keep
+// the same copy, so neither imports the other.
+/** What one of Claude's tool calls becomes in the band game. */
+type BandKind =
+  | 'bug'
+  | 'splitter'
+  | 'scout'
+  | 'diver'
+  | 'probe'
+  | 'carrier'
+  | 'powerup'
+  | 'damage'
+  | 'ally'
+  | 'supply'
+  | 'wave_clear'
+
+/** One event handed to the band game; `seq` only ever grows within a session. */
+type BandEvent = { seq: number; kind: BandKind }
+
+/** A run in progress, kept between turns so the game picks up where it left off. */
+type BandRun = { score: number; lives: number; wave: number }
+
+/** The props the hooks module hands the band game's `Client`. */
+type BandProps = {
+  events: BandEvent[]
+  best: number
+  resume: BandRun | null
+}
+
 
 /** Events kept for the game to read; it takes only those newer than it has seen. */
 const EVENTS_KEPT = 24
